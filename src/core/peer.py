@@ -1228,7 +1228,13 @@ class PairCompare:
     @property
     def verdict(self) -> str:
         """One of: error, empty, only_local, only_remote, in_sync,
-        local_newer, remote_newer, mixed."""
+        local_newer, remote_newer, mixed, new_files_local, new_files_remote.
+
+        "Which side has the newer version?" is answered by *when each side
+        was last worked on*, not by how many files differ: 30 files that
+        changed a month ago must not outvote one file edited an hour ago.
+        The differing-file counts stay available as detail; the winner is
+        decided by :attr:`newest_side` (the most recent file mtime)."""
         if self.local.missing and self.remote.missing:
             return "empty"
         if self.local.missing:
@@ -1261,11 +1267,14 @@ class PairCompare:
             if self.only_remote_files and not self.only_local_files:
                 return "new_files_remote"
 
-        local_score = self.local_newer_files + self.only_local_files
-        remote_score = self.remote_newer_files + self.only_remote_files
-        if local_score > remote_score:
+        # Both sides differ in a genuinely two-way way (or the file counts tie):
+        # crown the side that was *last worked on*. This is what matches the
+        # user's own record of "when did I last touch this app" — counting
+        # changed files instead let a pile of old edits outvote one fresh one.
+        side = self.newest_side
+        if side == "local":
             return "local_newer"
-        if remote_score > local_score:
+        if side == "remote":
             return "remote_newer"
         return "mixed"
 

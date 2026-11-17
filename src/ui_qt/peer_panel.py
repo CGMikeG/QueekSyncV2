@@ -109,6 +109,21 @@ _VERDICT_LABELS = {
     "error":        "Error",
 }
 
+# The same verdicts, worded as an answer to "which version of the app is newer?"
+# when the compare was restricted to program files (software compare).
+_VERDICT_LABELS_SOFTWARE = {
+    "in_sync":        "Software in sync",
+    "local_newer":    "Newer software here",
+    "remote_newer":   "Newer software there",
+    "mixed":          "Software differs",
+    "only_local":     "Only on this PC",
+    "only_remote":    "Only on other PC",
+    "new_files_local":  "Code only here",
+    "new_files_remote": "Code only on other PC",
+    "empty":        "No program files",
+    "error":        "Error",
+}
+
 _VERDICT_COLORS = {
     "in_sync":      T.SUCCESS,
     "local_newer":  T.ACCENT,
@@ -759,6 +774,9 @@ class PeerSyncPanel(QWidget):
         self._quick_btn = GradientButton("»  Quick compare", plan_card,
                                          command=self._quick_compare_selected)
         actions_row.addWidget(self._quick_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._software_btn = GradientButton("</>  Compare software", plan_card,
+                                            command=self._software_compare_selected)
+        actions_row.addWidget(self._software_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         self._fav_sync_btn = GradientButton("★  Favourites", plan_card,
                                             command=self._sync_favorites)
         actions_row.addWidget(self._fav_sync_btn, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -801,6 +819,17 @@ class PeerSyncPanel(QWidget):
                        f"Quick compare: check only the newest {QUICK_COMPARE_LIMIT} files in each "
                        "folder instead of every file, so a big folder answers 'which computer has "
                        "the newer work?' in about a second. Use Compare for a file-by-file verdict.")
+        attach_tooltip(self._software_btn,
+                       "Compare software: look at every program file on both computers — source "
+                       "code, scripts, config and project metadata — and ignore media, .venv / "
+                       "node_modules, build output and generated data. The verdict is decided by "
+                       "which side's code was last modified, so it answers 'which version of the "
+                       "app is newer' reliably instead of by how many files changed.")
+        attach_tooltip(self._code_only_cb,
+                       "Program files only: also make the plain Compare and Quick compare buttons "
+                       "look at program files only (the 'Compare software' button does this for "
+                       "you). Ignores videos, images, recordings and generated data, so a folder "
+                       "full of media cannot decide the verdict.")
         attach_tooltip(self._sync_btn, "Sync the selected folder pairs (two-way when both sides exist).")
         attach_tooltip(self._fav_sync_btn, "Select every favourite folder on both computers and sync them.")
         attach_tooltip(self._sync_remote_btn,
@@ -813,6 +842,7 @@ class PeerSyncPanel(QWidget):
                        "delete files there that no longer exist in the source (mirror sync).")
         attach_tooltip(self._copy_missing_cb,
                        "Copy one-sided folders: folders checked on one side only are copied across.")
+        # (the Program files only tooltip is attached above, next to the buttons)
         self._direction_combo.currentIndexChanged.connect(self._update_direction_ui)
 
         self._plan_table = QTableWidget(0, 5)
@@ -1818,7 +1848,11 @@ class PeerSyncPanel(QWidget):
         """Quick compare: only the newest few files per folder (fast verdict)."""
         self._run_compare(quick=True)
 
-    def _run_compare(self, quick: bool) -> None:
+    def _software_compare_selected(self) -> None:
+        """Software compare: every program file, media/env/build output excluded."""
+        self._run_compare(quick=False, software=True)
+
+    def _run_compare(self, quick: bool, software: bool = False) -> None:
         if self._peer is None:
             return
         plans = self._selected_plans()
@@ -1830,11 +1864,15 @@ class PeerSyncPanel(QWidget):
             self._append_plan_row(plan.key, plan.name, "scanning", "scanning", "…", "…")
         self._open_step_now("review")
 
-        code_only = self._code_only_cb.isChecked()
-        scope = f"newest {QUICK_COMPARE_LIMIT} file(s) per folder" if quick else "every file"
-        if code_only:
-            scope += ", program files only"
-        what = "Quick comparison" if quick else "Comparison"
+        code_only = software or self._code_only_cb.isChecked()
+        if software:
+            what = "Software comparison"
+            scope = "every program file (media, .venv, build output and generated data excluded)"
+        else:
+            what = "Quick comparison" if quick else "Comparison"
+            scope = f"newest {QUICK_COMPARE_LIMIT} file(s) per folder" if quick else "every file"
+            if code_only:
+                scope += ", program files only"
         self._plan_status.setText(f"{what} of {len(plans)} folder(s) — {scope} …")
         self._report(f"{what} of {len(plans)} folder(s) — {scope} …", "compare", busy=True)
 
@@ -1859,7 +1897,7 @@ class PeerSyncPanel(QWidget):
             except Exception as exc:      # noqa: BLE001
                 self._signals.sync_done.emit(False, f"{what} failed: {exc}")
                 return
-            mode = " — program files only" if code_only else ""
+            mode = "" if software else (" — program files only" if code_only else "")
             self._signals.sync_done.emit(True, f"{what} finished for {len(plans)} folder(s){mode}.")
 
         threading.Thread(target=_run, daemon=True).start()
@@ -1882,7 +1920,9 @@ class PeerSyncPanel(QWidget):
             if side.error or side.missing:
                 return side.summary_line()
             when = _fmt_mtime_short(side.latest_mtime)
-            if quick:
+            if quick or cmp.code_only:
+                # program-only mode: the newest program file is the point of the
+                # compare, not the file total (which counts the filtered set)
                 return f"{when}  ·  {side.latest_name or '—'}"
             return f"{when}  ·  {side.file_count} files, {_human_size(side.total_size)}"
 
@@ -1901,11 +1941,8 @@ class PeerSyncPanel(QWidget):
             cell_item = self._plan_table.item(row, col)
             if cell_item is not None:
                 cell_item.setToolTip(tip)   # the cell elides; the tooltip keeps it all
-        if cmp.code_only and cmp.verdict == "empty":
-            # nothing to compare *as software* is not the same as an empty folder
-            verdict_txt = "No program files"
-        else:
-            verdict_txt = _VERDICT_LABELS.get(cmp.verdict, cmp.verdict)
+        labels = _VERDICT_LABELS_SOFTWARE if cmp.code_only else _VERDICT_LABELS
+        verdict_txt = labels.get(cmp.verdict, cmp.verdict)
         verdict_color = _VERDICT_COLORS.get(cmp.verdict, T.TEXT)
         # The two date columns already say when each side changed, so the verdict
         # only names the side (colour-coded) — repeating the date here used to
