@@ -119,37 +119,38 @@ Notes:
 
 ### macOS
 
-Double-click `run_mac.command` in Finder (the first time, right-click it and
-choose Open if macOS asks for confirmation).
+**Click `QueekSync.app`** — in `/Applications`, in the Dock, or from Launchpad.
+No Terminal window opens, and the machine does not need Python installed: the
+app bundles its own interpreter, PyQt6 and every dependency.
 
-What happens:
+To rebuild the app (do this after pulling new code or changing
+`requirements.txt`):
 
-1. Finds a Python 3.10+ interpreter (Homebrew `python3.13`/`3.12`/`3.11`/`3.10`, a python.org install, or any `python3` on PATH that is new enough)
-2. Creates `.venv` on first run
-3. Installs dependencies from `requirements.txt` into the local `.venv`
-4. Launches the PyQt6 UI and writes logs to `~/Library/Logs/QueekSync.log`
+```
+./macos/build_app.sh
+```
 
-macOS ships Python 3.9, which is too old, so install a newer one first if you
-do not have it:
+It installs the requirements into a throwaway build environment
+(`~/.queeksync-build-venv`), freezes the app with py2app, and installs the
+result to `/Applications/QueekSync.app`. The icon is drawn from
+`macos/icon.png`; build settings live in `macos/setup.py`.
+
+Running from Terminal (uses the project's `.venv`, handy when troubleshooting,
+log at `~/Library/Logs/QueekSync.log`):
+
+```
+./run_mac.command
+```
+
+That launcher needs Python 3.10+ on the system — macOS ships 3.9, which is too
+old — so install a newer one first if you do not have it:
 
 ```
 brew install python@3.13 python-tk@3.13
 ```
 
 `python-tk` is only needed for the legacy customtkinter UI (`main.py` / `run.sh`);
-the PyQt6 UI does not use Tk.
-
-Or run it manually from Terminal:
-
-```
-./run_mac.command
-```
-
-To make it clickable from anywhere, copy or symlink the launcher onto your Desktop:
-
-```
-ln -s "$PWD/run_mac.command" ~/Desktop/QueekSync.command
-```
+the PyQt6 UI does not use Tk. The built `QueekSync.app` has no such requirement.
 
 ## How to Use
 

@@ -42,3 +42,9 @@ config.json
 
 # Machine-specific desktop launcher (contains this PC's absolute repo path)
 queeksync-compact.desktop
+
+# macOS app build artifacts
+build/
+dist/
+macos/QueekSync.icns
+macos/build.log
