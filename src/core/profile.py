@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import uuid
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -15,7 +16,11 @@ from core.config import APP_DIR_NAME, LEGACY_APP_DIR_NAME
 
 
 def get_delete_permission_issue(profile: "Profile") -> Optional[str]:
-    """Return a Linux-specific delete permission warning for a profile."""
+    """Return a POSIX-only delete permission warning for a profile.
+
+    Returns None on Windows, where the parent-directory permission rule this
+    check models does not apply.
+    """
     opts = profile.options
     dst_cfg = profile.destination
     if os.name != "posix":
@@ -33,14 +38,28 @@ def get_delete_permission_issue(profile: "Profile") -> Optional[str]:
     if os.access(dst_path, os.W_OK | os.X_OK):
         return None
 
+    fix_cmds = (
+        f'1. sudo chown -R $USER "{dst_path}"\n'
+        f'2. chmod -R u+rwX "{dst_path}"'
+    )
+    if sys.platform == "darwin":
+        return (
+            "Delete-capable sync is blocked because the destination folder is not writable by the current user.\n\n"
+            f"Folder: {dst_path}\n\n"
+            "On macOS, deleting files depends on the destination directory permissions, not just the file itself. "
+            "Do not run the whole app with sudo; that can make profiles and synced files root-owned.\n\n"
+            "Safer fix:\n"
+            f"{fix_cmds}\n\n"
+            "You can also right-click the folder in Finder, choose Get Info, and grant your account Read & Write "
+            "under Sharing & Permissions."
+        )
     return (
         "Delete-capable sync is blocked because the destination folder is not writable by the current user.\n\n"
         f"Folder: {dst_path}\n\n"
         "On Linux, deleting files depends on the destination directory permissions, not just the file itself. "
         "Do not run the whole app with sudo; that can make profiles and synced files root-owned.\n\n"
         "Safer fix:\n"
-        f"1. sudo chown -R $USER:$USER \"{dst_path}\"\n"
-        f"2. chmod -R u+rwX \"{dst_path}\"\n\n"
+        f"{fix_cmds}\n\n"
         "If this folder must stay owned by another account, run QueekSync against a user-writable destination instead."
     )
 

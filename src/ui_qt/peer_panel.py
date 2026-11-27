@@ -293,28 +293,35 @@ class PeerSyncPanel(QWidget):
         header.setStyleSheet(
             f"background-color: {T.BG_PANEL}; border-bottom: 1px solid {T.BORDER};"
         )
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(T.PAD_LG, 0, T.PAD_LG, 0)
+        # Two rows: the settings cluster on top, action buttons below. A single
+        # row overflows and clips the right-most buttons on macOS, where the
+        # native font makes the combo box and checkbox labels wider.
+        header_layout = QVBoxLayout(header)
+        header_layout.setContentsMargins(T.PAD_LG, T.PAD_SM, T.PAD_LG, T.PAD_SM)
         header_layout.setSpacing(T.PAD_SM)
+
+        settings_row = QHBoxLayout()
+        settings_row.setSpacing(T.PAD_SM)
 
         # Settings cluster (left)
         direction_label = MutedLabel("Sync direction")
         direction_label.setFixedHeight(28)
-        header_layout.addWidget(direction_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        settings_row.addWidget(direction_label, 0, Qt.AlignmentFlag.AlignVCenter)
         self._direction_combo = QComboBox()
         self._direction_combo.addItem("Two-way (automatic)", "auto")
         self._direction_combo.addItem("This PC → Other PC", "local_to_remote")
         self._direction_combo.addItem("Other PC → This PC", "remote_to_local")
         self._direction_combo.setFixedHeight(28)
-        header_layout.addWidget(self._direction_combo, 0, Qt.AlignmentFlag.AlignVCenter)
+        settings_row.addWidget(self._direction_combo, 0, Qt.AlignmentFlag.AlignVCenter)
         self._delete_extra_cb = QCheckBox("Delete extra files at destination")
         self._delete_extra_cb.setEnabled(False)
         self._delete_extra_cb.setFixedHeight(28)
-        header_layout.addWidget(self._delete_extra_cb, 0, Qt.AlignmentFlag.AlignVCenter)
+        settings_row.addWidget(self._delete_extra_cb, 0, Qt.AlignmentFlag.AlignVCenter)
         self._copy_missing_cb = QCheckBox("Copy folders that exist on only one side")
         self._copy_missing_cb.setChecked(True)
         self._copy_missing_cb.setFixedHeight(28)
-        header_layout.addWidget(self._copy_missing_cb, 0, Qt.AlignmentFlag.AlignVCenter)
+        settings_row.addWidget(self._copy_missing_cb, 0, Qt.AlignmentFlag.AlignVCenter)
+        settings_row.addStretch()
         attach_tooltip(self._direction_combo,
                        "Two-way (automatic): folders on both computers sync both ways, folders on one side only are "
                        "copied across. Pick a one-way direction to always copy that way instead.")
@@ -325,19 +332,24 @@ class PeerSyncPanel(QWidget):
         self._direction_combo.currentIndexChanged.connect(self._update_direction_ui)
 
         # Action buttons (right)
-        header_layout.addStretch()
+        actions_row = QHBoxLayout()
+        actions_row.setSpacing(T.PAD_SM)
+        actions_row.addStretch()
         compare_btn = GhostButton("≋  Compare Selected", header, command=self._compare_selected)
         compare_btn.setFixedHeight(28)
-        header_layout.addWidget(compare_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        actions_row.addWidget(compare_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         self._fav_sync_btn = GhostButton("★  Sync Favourites", header, command=self._sync_favorites)
         self._fav_sync_btn.setFixedHeight(28)
-        header_layout.addWidget(self._fav_sync_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        actions_row.addWidget(self._fav_sync_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         self._sync_remote_btn = GhostButton("⇄  Sync Remote List", header, command=self._sync_remote_list)
         self._sync_remote_btn.setFixedHeight(28)
-        header_layout.addWidget(self._sync_remote_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        actions_row.addWidget(self._sync_remote_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         self._sync_btn = PrimaryButton("▶  Sync Selected", header, command=self._sync_selected)
         self._sync_btn.setFixedHeight(28)
-        header_layout.addWidget(self._sync_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        actions_row.addWidget(self._sync_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        header_layout.addLayout(settings_row)
+        header_layout.addLayout(actions_row)
         root.addWidget(header)
 
         attach_tooltip(compare_btn, "Scan the selected folders on both computers, show which side is newer, and report the date/time each folder's content was last updated.")
@@ -383,8 +395,10 @@ class PeerSyncPanel(QWidget):
         saved_btn_row = QHBoxLayout()
         self._load_conn_btn = PrimaryButton("Load", saved_card, command=self._load_connection)
         saved_btn_row.addWidget(self._load_conn_btn)
-        save_btn = GhostButton("Save current connection", saved_card, command=self._save_connection)
-        saved_btn_row.addWidget(save_btn)
+        self._add_conn_btn = GhostButton("Add new", saved_card, command=self._add_connection)
+        saved_btn_row.addWidget(self._add_conn_btn)
+        self._update_conn_btn = GhostButton("Update selected", saved_card, command=self._update_connection)
+        saved_btn_row.addWidget(self._update_conn_btn)
         self._delete_conn_btn = GhostButton("Delete", saved_card, command=self._delete_connection)
         saved_btn_row.addWidget(self._delete_conn_btn)
         saved_btn_row.addStretch()
@@ -393,8 +407,12 @@ class PeerSyncPanel(QWidget):
         self._conn_hint = MutedLabel("")
         saved_layout.addWidget(self._conn_hint)
         host_layout.addWidget(saved_card)
-        attach_tooltip(self._conn_list, "Select a saved SSH connection and click Load to connect, "
-                                        "or click Save current connection to store the details you typed.")
+        attach_tooltip(self._conn_list, "Select a saved SSH connection and click Load to connect to it, "
+                                        "or double-click it.")
+        attach_tooltip(self._add_conn_btn, "Store the details below as a NEW connection. Existing saved "
+                                           "connections are never overwritten by this button.")
+        attach_tooltip(self._update_conn_btn, "Overwrite the selected saved connection with the details below, "
+                                              "keeping its name.")
 
         # ── 1 · Connection ────────────────────────────────────────────
         conn_card = GlassCard(host)
@@ -441,25 +459,37 @@ class PeerSyncPanel(QWidget):
         root_layout.setSpacing(T.PAD_SM)
         root_layout.addWidget(SectionLabel("2 · Choose folders to sync"))
 
+        # Two rows, one per computer. A single row holds two labelled entries
+        # plus four fixed-width buttons, which overflows and clips the buttons
+        # (and overlaps the second entry) at the default window width.
         roots_row = QHBoxLayout()
+        roots_row.setSpacing(T.PAD_SM)
         self._local_root = LabelledEntry("This computer – base folder", placeholder=str(os.path.expanduser("~")))
         self._local_root.set(os.path.expanduser("~"))
         roots_row.addWidget(self._local_root, 1)
         browse_btn = GhostButton("Browse…", root_card, command=self._browse_local_root)
-        browse_btn.setFixedSize(90, 34)
+        browse_btn.setMinimumWidth(90)
+        browse_btn.setFixedHeight(34)
         roots_row.addWidget(browse_btn, 0, Qt.AlignmentFlag.AlignBottom)
         fav_btn = GhostButton("★  Favourite", root_card, command=self._toggle_favorite)
-        fav_btn.setFixedSize(100, 34)
+        fav_btn.setMinimumWidth(100)
+        fav_btn.setFixedHeight(34)
         roots_row.addWidget(fav_btn, 0, Qt.AlignmentFlag.AlignBottom)
         sync_btn = GhostButton("⇄  Sync List", root_card, command=self._toggle_sync_list)
-        sync_btn.setFixedSize(100, 34)
+        sync_btn.setMinimumWidth(100)
+        sync_btn.setFixedHeight(34)
         roots_row.addWidget(sync_btn, 0, Qt.AlignmentFlag.AlignBottom)
-        self._remote_root = LabelledEntry("Other computer – base folder", placeholder="/home/user")
-        roots_row.addWidget(self._remote_root, 1)
-        refresh_btn = GhostButton("⟳ Refresh", root_card, command=self._reload_folders)
-        refresh_btn.setFixedSize(100, 34)
-        roots_row.addWidget(refresh_btn, 0, Qt.AlignmentFlag.AlignBottom)
         root_layout.addLayout(roots_row)
+
+        remote_row = QHBoxLayout()
+        remote_row.setSpacing(T.PAD_SM)
+        self._remote_root = LabelledEntry("Other computer – base folder", placeholder="/home/user")
+        remote_row.addWidget(self._remote_root, 1)
+        refresh_btn = GhostButton("⟳ Refresh", root_card, command=self._reload_folders)
+        refresh_btn.setMinimumWidth(100)
+        refresh_btn.setFixedHeight(34)
+        remote_row.addWidget(refresh_btn, 0, Qt.AlignmentFlag.AlignBottom)
+        root_layout.addLayout(remote_row)
         attach_tooltip(fav_btn, "Add (or remove) the base folder shown above as a favourite. "
                                "The other computer sees it when it connects.")
         attach_tooltip(sync_btn, "Add (or remove) the base folder shown above to your sync list. "
@@ -590,7 +620,7 @@ class PeerSyncPanel(QWidget):
     # Saved connections
     # ==================================================================
 
-    def _populate_connections(self) -> None:
+    def _populate_connections(self, select_name: Optional[str] = None) -> None:
         self._connections = load_peer_connections()
         self._conn_list.blockSignals(True)
         self._conn_list.clear()
@@ -603,13 +633,27 @@ class PeerSyncPanel(QWidget):
         has_connections = bool(self._connections)
         self._load_conn_btn.setEnabled(has_connections)
         self._delete_conn_btn.setEnabled(has_connections)
+        self._update_conn_btn.setEnabled(has_connections)
         if has_connections:
-            self._conn_list.setCurrentRow(0)
-            self._fill_connection_fields(self._connections[0])
-            self._conn_hint.setText("Select a connection and click Load to connect to it.")
+            # Select the requested connection (falling back to the first) instead
+            # of always row 0 - otherwise the form keeps getting refilled from
+            # the first entry and every save looks like it targets that one.
+            target = 0
+            if select_name:
+                for i, c in enumerate(self._connections):
+                    if c.name == select_name:
+                        target = i
+                        break
+            self._conn_list.setCurrentRow(target)
+            self._fill_connection_fields(self._connections[target])
+            self._conn_hint.setText(
+                f"{len(self._connections)} saved connection"
+                f"{'' if len(self._connections) == 1 else 's'} - "
+                "select one and click Load to connect to it."
+            )
         else:
             self._conn_hint.setText("No saved connections yet - enter the details below, "
-                                    "then click 'Save current connection'.")
+                                    "then click 'Add new'.")
 
     @staticmethod
     def _conn_label(c: PeerConnectionConfig) -> str:
@@ -639,39 +683,71 @@ class PeerSyncPanel(QWidget):
         self._status_lbl.setStyleSheet(f"color: {T.TEXT_MUTED}; font-size: 12px;")
         self._connect()
 
-    def _current_connection_name(self) -> str:
-        row = self._conn_list.currentRow()
-        if 0 <= row < len(self._connections):
-            return self._connections[row].name
-        user = self._user_entry.get().strip()
-        host = self._host_entry.get().strip()
-        text = f"{user}@{host}" if user else host
-        return text
+    def _derive_connection_name(self) -> str:
+        """Name a connection after what is typed in the form, never the selection.
 
-    def _save_connection(self) -> None:
-        host = self._host_entry.get().strip()
+        Using the selected row's name made every save after the first overwrite
+        that same entry, so only one connection could ever be stored.
+        """
         user = self._user_entry.get().strip()
+        host = self._host_entry.get().strip()
+        return f"{user}@{host}" if user else host
+
+    def _unique_connection_name(self, base: str) -> str:
+        """Return base, or 'base (2)', 'base (3)' ... when that name is taken."""
+        taken = {c.name for c in load_peer_connections()}
+        if base not in taken:
+            return base
+        n = 2
+        while f"{base} ({n})" in taken:
+            n += 1
+        return f"{base} ({n})"
+
+    def _connection_from_form(self, name: str) -> Optional[PeerConnectionConfig]:
+        """Build a config from the connection fields, or None when host is blank."""
+        host = self._host_entry.get().strip()
         if not host:
             QMessageBox.warning(self, "Save Connection", "Enter the IP address or hostname first.")
-            return
+            return None
         try:
             port = int(self._port_entry.get() or 22)
         except ValueError:
             port = 22
-        name = self._current_connection_name()
-        conn = PeerConnectionConfig(
+        return PeerConnectionConfig(
             name=name or host,
             host=host,
             port=port,
-            username=user,
+            username=self._user_entry.get().strip(),
             password=self._pass_entry.get(),
             remember_password=self._remember_cb.isChecked(),
         )
-        is_new = upsert_peer_connection(conn)
-        self._populate_connections()
+
+    def _add_connection(self) -> None:
+        """Save the current fields as a NEW connection; never overwrites one."""
+        conn = self._connection_from_form(self._unique_connection_name(self._derive_connection_name()))
+        if conn is None:
+            return
+        upsert_peer_connection(conn)
+        self._populate_connections(select_name=conn.name)
         self._status_lbl.setText(
-            f"Saved connection '{conn.name}'. " + ("Select it in the Saved connections panel and click Load to connect." if is_new else "Updated.")
+            f"Added connection '{conn.name}'. Select it and click Load to connect."
         )
+        self._status_lbl.setStyleSheet(f"color: {T.SUCCESS}; font-size: 12px;")
+
+    def _update_connection(self) -> None:
+        """Overwrite the SELECTED connection with the current fields."""
+        row = self._conn_list.currentRow()
+        if row < 0 or row >= len(self._connections):
+            QMessageBox.information(self, "Update Connection",
+                                    "Select the saved connection you want to update first.")
+            return
+        name = self._connections[row].name
+        conn = self._connection_from_form(name)
+        if conn is None:
+            return
+        upsert_peer_connection(conn)
+        self._populate_connections(select_name=name)
+        self._status_lbl.setText(f"Updated connection '{name}'.")
         self._status_lbl.setStyleSheet(f"color: {T.SUCCESS}; font-size: 12px;")
 
     def _delete_connection(self) -> None:

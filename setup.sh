@@ -24,6 +24,10 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 PYTHON="$(command -v python3)"
 
+if ! "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>/dev/null; then
+    _die "Python $("$PYTHON" -c 'import sys;print("%d.%d" % sys.version_info[:2])' 2>/dev/null) is too old - QueekSync needs 3.10 or newer."
+fi
+
 # ── 1 · Virtual environment ───────────────────────────────────────────────────
 if [ ! -f "$VENV_PY" ]; then
     _info "Creating virtual environment at $VENV"

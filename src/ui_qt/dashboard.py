@@ -150,7 +150,11 @@ class ProfileCard(GlassCard):
 
     def _edit(self) -> None:
         from ui_qt.profile_editor import ProfileEditorDialog
-        dlg = ProfileEditorDialog(self._app, profile=self._profile, on_save=self._app.save_profile)
+        # Parent the dialog to the main window so it inherits the app stylesheet
+        # (without a parent it falls back to the light platform theme and shows
+        # up as a white dialog in the middle of the dark UI).
+        dlg = ProfileEditorDialog(self._app, profile=self._profile, on_save=self._app.save_profile,
+                                  parent=self.window())
         dlg.exec()
 
     def _duplicate(self) -> None:
@@ -319,5 +323,9 @@ class DashboardPanel(QWidget):
     def _new_profile(self) -> None:
         from core.profile import Profile
         from ui_qt.profile_editor import ProfileEditorDialog
-        dlg = ProfileEditorDialog(self._app, profile=Profile(), on_save=self._app.save_profile)
+        # Parent the dialog to the main window so it inherits the app stylesheet
+        # (without a parent it falls back to the light platform theme and shows
+        # up as a white dialog in the middle of the dark UI).
+        dlg = ProfileEditorDialog(self._app, profile=Profile(), on_save=self._app.save_profile,
+                                  parent=self.window())
         dlg.exec()
