@@ -7,6 +7,25 @@ Keeps the same dark-glass aesthetic as the original customtkinter theme
 
 from __future__ import annotations
 
+import sys
+
+# Preferred UI font per platform. Listing a family that does not exist makes Qt
+# spend time populating font aliases at startup and logs a warning, so only
+# near-universal families for the running OS are emitted; anything missing
+# falls back to the platform's own default font.
+if sys.platform == "darwin":
+    FONT_STACK = '".AppleSystemUIFont", "Helvetica Neue"'
+    # Menlo/Monaco ship with macOS; the Windows/Linux monospace fonts do not.
+    MONO_STACK = '"Menlo", "Monaco", "Courier New"'
+elif sys.platform == "win32":
+    FONT_STACK = '"Segoe UI", "Tahoma"'
+    MONO_STACK = '"Cascadia Mono", "Consolas", "Courier New"'
+else:
+    # Linux / BSD: DejaVu is effectively always installed; Ubuntu and Cantarell
+    # cover stock Ubuntu and GNOME desktops.
+    FONT_STACK = '"Ubuntu", "Cantarell", "DejaVu Sans"'
+    MONO_STACK = '"JetBrains Mono", "DejaVu Sans Mono", "Ubuntu Mono", "Noto Sans Mono"'
+
 # ---------------------------------------------------------------------------
 # Colour palette (identical to the original customtkinter theme)
 # ---------------------------------------------------------------------------
@@ -141,7 +160,7 @@ def build_qss(light: bool = False) -> str:
     QWidget {{
         color: {text};
         font-size: 13px;
-        font-family: "Segoe UI", "Inter", "Noto Sans", sans-serif;
+        font-family: {FONT_STACK};
     }}
     /* ── Sidebar ─────────────────────────────────────────── */
     QFrame#Sidebar {{
@@ -356,7 +375,7 @@ def build_qss(light: bool = False) -> str:
         color: {muted};
         border: 1px solid {border};
         border-radius: {RADIUS_MD}px;
-        font-family: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+        font-family: {MONO_STACK};
         font-size: 12px;
     }}
     /* ── Progress bar ────────────────────────────────────── */

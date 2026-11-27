@@ -39,11 +39,16 @@ Each sync profile stores source/destination endpoints, sync behavior, filters, a
 
 ## Project Structure
 
-- main.py: app entry point
+- main_qt.py: app entry point (PyQt6 UI, recommended)
+- main.py: app entry point (legacy customtkinter UI)
 - src/core/: sync engine, profiles, scheduler, watcher
-- src/ui/: desktop UI panels and dialogs
+- src/ui/: legacy customtkinter UI panels and dialogs
+- src/ui_qt/: PyQt6 UI panels and dialogs
 - run.bat: Windows launcher
-- run.sh: Linux/WSL launcher
+- run_qt.sh: Linux/WSL launcher (PyQt6 UI)
+- run.sh: Linux/WSL launcher (legacy customtkinter UI)
+- run_mac.command: macOS launcher
+- setup.sh: one-time Linux/WSL setup
 
 ## Requirements
 
@@ -111,6 +116,40 @@ Notes:
 
 - Automatic Tk installation may prompt for sudo/root access
 - If auto-install is not available for your distro, the launcher prints the manual package command to run
+
+### macOS
+
+Double-click `run_mac.command` in Finder (the first time, right-click it and
+choose Open if macOS asks for confirmation).
+
+What happens:
+
+1. Finds a Python 3.10+ interpreter (Homebrew `python3.13`/`3.12`/`3.11`/`3.10`, a python.org install, or any `python3` on PATH that is new enough)
+2. Creates `.venv` on first run
+3. Installs dependencies from `requirements.txt` into the local `.venv`
+4. Launches the PyQt6 UI and writes logs to `~/Library/Logs/QueekSync.log`
+
+macOS ships Python 3.9, which is too old, so install a newer one first if you
+do not have it:
+
+```
+brew install python@3.13 python-tk@3.13
+```
+
+`python-tk` is only needed for the legacy customtkinter UI (`main.py` / `run.sh`);
+the PyQt6 UI does not use Tk.
+
+Or run it manually from Terminal:
+
+```
+./run_mac.command
+```
+
+To make it clickable from anywhere, copy or symlink the launcher onto your Desktop:
+
+```
+ln -s "$PWD/run_mac.command" ~/Desktop/QueekSync.command
+```
 
 ## How to Use
 
@@ -236,6 +275,15 @@ Linux:
   - The destination folder must be writable and executable by your user because Linux delete permissions are controlled by the parent directory
   - Manual sync now offers a one-time admin approval prompt to repair the destination folder and continue automatically when `pkexec` is available
   - Prefer fixing the folder with `chown` or `chmod u+rwX` instead of running the whole app with sudo
+- macOS: double-clicking `run_mac.command` does nothing or opens a text editor:
+  - The file must be executable: `chmod +x run_mac.command`
+  - If macOS blocks it, right-click the file and choose Open, then confirm once
+- macOS launcher reports "No Python 3.10 or newer was found":
+  - Install one with `brew install python@3.13`; the Apple-supplied `python3` is 3.9 and too old
+- macOS: mirror or delete-extra sync fails because the destination folder is not writable:
+  - Fix it with `sudo chown -R $USER "<folder>"` and `chmod -R u+rwX "<folder>"`, or grant your account Read & Write in Finder > Get Info
+  - Do not run the whole app with sudo; that makes profiles and synced files root-owned
+  - `pkexec` does not exist on macOS, so the app prints the manual commands instead of prompting
 - Dependency errors:
   - Reinstall from requirements.txt inside the project virtual environment
 

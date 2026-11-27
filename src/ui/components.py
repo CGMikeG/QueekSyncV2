@@ -4,6 +4,7 @@ Reusable UI components built on top of customtkinter.
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from typing import Callable, List, Optional, Tuple
 
@@ -73,7 +74,7 @@ class HoverTooltip:
             bg=T.BG_CARD,
             fg=T.TEXT,
             wraplength=320,
-            font=("Segoe UI", 10),
+            font=(".AppleSystemUIFont", 10) if sys.platform == "darwin" else ("Segoe UI", 10),
             relief="flat",
         )
         label.pack(padx=1, pady=1)

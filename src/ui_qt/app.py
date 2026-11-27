@@ -398,6 +398,27 @@ class QueekSyncApp(QMainWindow):
             pass
 
         if not shutil.which("pkexec"):
+            # No polkit here (macOS, Windows). Point at the platform's own fix
+            # instead of suggesting a Linux-only package.
+            if sys.platform == "darwin":
+                return (
+                    False,
+                    "QueekSync could not get administrator approval to repair the destination folder.\n\n"
+                    "Run these two commands in Terminal, then retry the sync:\n"
+                    f"1. sudo chown -R $USER \"{path}\"\n"
+                    f"2. chmod -R u+rwX \"{path}\"\n\n"
+                    "Or select the folder in Finder, choose Get Info, and grant your account Read & Write "
+                    "under Sharing & Permissions."
+                )
+            if sys.platform == "win32":
+                return (
+                    False,
+                    "QueekSync could not get administrator approval to repair the destination folder.\n\n"
+                    f"Folder: {path}\n\n"
+                    "Right-click the folder, choose Properties > Security, and grant your account Full control. "
+                    "If the folder is owned by another account, take ownership first (Properties > Security > "
+                    "Advanced > Owner), or sync to a folder you own."
+                )
             return (
                 False,
                 "No graphical privilege helper is available on this system. "
