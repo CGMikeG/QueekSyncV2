@@ -504,8 +504,20 @@ def read_remote_favorites(peer: "PeerConnection") -> List[str]:
 
 
 def _remote_norm(path: str) -> str:
-    """Normalise a path that lives on the other computer (always POSIX)."""
-    return path.replace("\\", "/").rstrip("/") or "/"
+    """Normalise a path that lives on the other computer (always POSIX).
+
+    The other computer may be Windows: its paths arrive as ``C:\\Users\\me\\Docs``
+    and are stored in the POSIX form the rest of the peer code expects. A drive
+    root keeps its slash — ``C:/`` is the root of drive C, whereas ``C:`` means
+    "the current folder on drive C" and would point somewhere else entirely.
+    """
+    posix = path.replace("\\", "/")
+    trimmed = posix.rstrip("/")
+    if not trimmed:
+        return "/"
+    if len(trimmed) == 2 and trimmed[1] == ":":      # "C:/" -> keep the root slash
+        return trimmed + "/"
+    return trimmed
 
 
 def write_remote_favorites(peer: "PeerConnection", paths: List[str]) -> None:

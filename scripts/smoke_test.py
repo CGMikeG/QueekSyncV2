@@ -54,6 +54,29 @@ def main() -> int:
     except Exception as exc:                           # noqa: BLE001
         failures.append(f"stylesheet: {type(exc).__name__}: {exc}")
 
+    # A Windows peer sends backslashes and drive roots; both must normalise the
+    # same way on every host, or a favourite never matches its folder row.
+    try:
+        from core.peer import _remote_norm
+        from ui_qt.peer_panel import _leaf, _norm
+
+        checks = [
+            (_norm(r"C:\Users\me\Docs"), "C:/Users/me/Docs"),
+            (_norm("C:/Users/me/Docs/"), "C:/Users/me/Docs"),
+            (_leaf(r"C:\Users\me\Docs"), "Docs"),
+            (_norm("C:/"), "C:/"),
+            (_norm("C:\\"), "C:/"),
+            (_remote_norm("C:\\"), "C:/"),
+            (_norm("/Users/me/Docs/"), "/Users/me/Docs"),
+        ]
+        wrong = [f"{got!r} != {want!r}" for got, want in checks if got != want]
+        if wrong:
+            failures.extend(f"windows paths: {w}" for w in wrong)
+        else:
+            print("windows paths: ok")
+    except Exception as exc:                           # noqa: BLE001
+        failures.append(f"windows paths: {type(exc).__name__}: {exc}")
+
     try:
         from PyQt6.QtWidgets import QApplication
         from ui_qt.app import QueekSyncApp

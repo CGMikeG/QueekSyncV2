@@ -183,8 +183,30 @@ def _human_size(num: int) -> str:
     return f"{num:.1f} GB"
 
 
+def _sep(p: str) -> str:
+    """Forward-slash form of a path from either computer."""
+    return p.replace("\\", "/")
+
+
 def _norm(p: str) -> str:
-    return os.path.normpath(p)
+    """Compare-ready form of a folder path, local or from the other computer.
+
+    A Windows peer sends backslashes and drive paths. os.path.normpath cannot be
+    trusted with those on a POSIX host: it leaves the backslashes alone and
+    turns ``C:/`` into the drive-relative ``C:``. Both are handled here so a
+    favourite matches the same folder in the list no matter which computer
+    wrote the favourites file.
+    """
+    cooked = _sep(p)
+    if len(cooked) >= 2 and cooked[1] == ":":        # C:\... or C:/... from Windows
+        trimmed = cooked.rstrip("/")
+        return trimmed + "/" if len(trimmed) == 2 else trimmed   # keep "C:/" as a root
+    return os.path.normpath(cooked)
+
+
+def _leaf(p: str) -> str:
+    """Last folder name of a path from either computer."""
+    return os.path.basename(_sep(p).rstrip("/")) or p
 
 
 class SyncSafetyDialog(QDialog):
@@ -1523,7 +1545,7 @@ class PeerSyncPanel(QWidget):
         main_list, fav_list = self._side_lists(side)
 
         def leaf(path: str) -> str:
-            return os.path.basename(path.rstrip("/\\")) or path
+            return _leaf(path)
 
         # favourites: their own box, A–Z
         fav_rows = sorted(((f"fav:{p}", leaf(p), 0.0, "fav", p) for p in favs),
@@ -1632,7 +1654,7 @@ class PeerSyncPanel(QWidget):
     def _toggle_favorite(self) -> None:
         """Add (or remove) the base folder shown above as a favourite."""
         path = self._local_root_text()
-        name = os.path.basename(path.rstrip("/\\")) or path
+        name = _leaf(path)
         norm = _norm(path)
         items = [p for p in (self._favs.get("local") or [])]
         if norm in [_norm(p) for p in items]:
@@ -1653,7 +1675,7 @@ class PeerSyncPanel(QWidget):
     def _toggle_sync_list(self) -> None:
         """Add (or remove) the base folder shown above to the sync list."""
         path = self._local_root_text()
-        name = os.path.basename(path.rstrip("/\\")) or path
+        name = _leaf(path)
         norm = _norm(path)
         items = [p for p in (self._sync_lists.get("local") or [])]
         if norm in [_norm(p) for p in items]:
@@ -1989,7 +2011,7 @@ class PeerSyncPanel(QWidget):
                 "On the other computer, select folders and use the '⇄ Sync List' "
                 "button to add them, then connect again.")
             return
-        remote_names = {os.path.basename(p.rstrip("/\\")) or p for p in remote_sync}
+        remote_names = {_leaf(p) for p in remote_sync}
         for lst, _side in self._list_pairs():
             for i in range(lst.count()):
                 item = lst.item(i)
