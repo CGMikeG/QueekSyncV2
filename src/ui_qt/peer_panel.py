@@ -728,6 +728,34 @@ class PeerSyncPanel(QWidget):
 
         conn_layout.addLayout(conn_cols)   # (added to the splitter below)
 
+        # ── can other computers connect to this one? ───────────────────
+        # Peer Sync only dials out, so the far side needs nothing but an SSH
+        # server. This strip says whether this computer accepts connections and
+        # hands over exactly what the other computers type into the form.
+        self._incoming = QWidget(conn_card)
+        inc_row = QHBoxLayout(self._incoming)
+        inc_row.setContentsMargins(0, 0, 0, 0)
+        inc_row.setSpacing(T.PAD_SM)
+        self._incoming_dot = QLabel("●", self._incoming)
+        inc_row.addWidget(self._incoming_dot, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._incoming_lbl = MutedLabel("")
+        self._incoming_lbl.setWordWrap(True)
+        inc_row.addWidget(self._incoming_lbl, 1, Qt.AlignmentFlag.AlignVCenter)
+        self._incoming_copy_btn = GradientButton("Copy details", self._incoming,
+                                                 command=self._copy_incoming_details)
+        inc_row.addWidget(self._incoming_copy_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._incoming_allow_btn = GradientButton("Allow connections…", self._incoming,
+                                                  command=self._allow_incoming)
+        inc_row.addWidget(self._incoming_allow_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        conn_layout.addWidget(self._incoming)
+        attach_tooltip(self._incoming_copy_btn,
+                       "Copy the IP address, hostname, port and username to paste into QueekSync on "
+                       "the other computer, so it can connect to this one.")
+        attach_tooltip(self._incoming_allow_btn,
+                       "Turn on Remote Login on this Mac so other computers (Linux, Windows or Mac) "
+                       "can connect to it. macOS asks for your administrator password.")
+        self._refresh_incoming()
+
         # ── step 2 · Folders — both computers side by side ─────────────
         root_card = GlassCard(host)
         root_layout = QVBoxLayout(root_card)
@@ -1692,6 +1720,76 @@ class PeerSyncPanel(QWidget):
             )
         self._status_lbl.setStyleSheet(f"color: {T.INFO}; font-size: 12px;")
         self._render_lists()
+
+    # ------------------------------------------------------------------
+    # Incoming connections — this computer as the far side of Peer Sync
+    # ------------------------------------------------------------------
+
+    def showEvent(self, event) -> None:          # noqa: N802 - Qt's name
+        """Re-check incoming connections each time the panel is shown."""
+        super().showEvent(event)
+        if hasattr(self, "_incoming"):
+            self._refresh_incoming()
+
+    def _refresh_incoming(self) -> None:
+        """Say whether other computers can connect here, and at which address."""
+        from core.peerserver import connection_details
+        details = connection_details()
+        self._incoming_details = details
+        addresses = list(details.get("addresses") or [])
+        where = addresses[0] if addresses else (details.get("hostname") or "this computer")
+        user = details.get("username", "")
+        port = details.get("port", 22)
+        if details.get("accepting"):
+            self._incoming_dot.setStyleSheet(f"color: {T.SUCCESS}; border: none;")
+            self._incoming_lbl.setText(
+                f"Other computers can connect to this one at {where} as '{user}' (port {port}).")
+            self._incoming_allow_btn.setVisible(False)
+        else:
+            self._incoming_dot.setStyleSheet(f"color: {T.WARNING}; border: none;")
+            self._incoming_lbl.setText(
+                f"Other computers cannot connect to this one yet — turn on Remote Login to let "
+                f"them reach {where} as '{user}'.")
+            self._incoming_allow_btn.setVisible(True)
+        self._incoming_lbl.setToolTip(
+            "Peer Sync works over SSH. A computer pointed at this one can sync folders here "
+            "without QueekSync running on this machine.\n"
+            "macOS: System Settings → General → Sharing → Remote Login.\n"
+            "Linux: sudo systemctl enable --now ssh\n"
+            "Windows: OpenSSH Server optional feature.")
+
+    def _copy_incoming_details(self) -> None:
+        """Put this computer's connection details on the clipboard."""
+        from core.peerserver import connection_details, invite_text
+        details = getattr(self, "_incoming_details", None) or connection_details()
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(invite_text(details))
+        self._status_lbl.setText(
+            "Connection details copied — paste them into QueekSync on the other computer.")
+        self._status_lbl.setStyleSheet(f"color: {T.INFO}; font-size: 12px;")
+
+    def _allow_incoming(self) -> None:
+        """Turn this computer's SSH server on so other computers can connect."""
+        from core.peerserver import enable_ssh_server, open_sharing_settings
+        _ok, message = enable_ssh_server()
+        self._refresh_incoming()
+        if self._incoming_details.get("accepting"):
+            self._status_lbl.setText(
+                "Remote Login is on — other computers can connect to this one now.")
+            self._status_lbl.setStyleSheet(f"color: {T.SUCCESS}; font-size: 12px;")
+            return
+        answer = QMessageBox.question(
+            self, "Allow connections",
+            "This computer is still not accepting connections.\n\n"
+            f"{message}\n\n"
+            "On macOS: System Settings → General → Sharing → Remote Login.\n"
+            "On Linux: sudo systemctl enable --now ssh\n\n"
+            "Open the sharing settings now?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes)
+        if answer == QMessageBox.StandardButton.Yes:
+            open_sharing_settings()
 
     @staticmethod
     def _menu_style(danger: bool = False, dim: bool = False) -> str:

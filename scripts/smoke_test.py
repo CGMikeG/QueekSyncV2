@@ -94,6 +94,23 @@ def main() -> int:
     except Exception as exc:                           # noqa: BLE001
         failures.append(f"windows paths: {type(exc).__name__}: {exc}")
 
+    # Incoming connections: this computer as the far side of Peer Sync.
+    try:
+        from core.peerserver import connection_details, invite_text, ssh_port_open
+
+        details = connection_details()
+        assert isinstance(details["accepting"], bool)
+        assert isinstance(ssh_port_open(), bool)
+        assert isinstance(details["username"], str) and details["username"]
+        sample = dict(details, addresses=["192.168.1.50"], hostname="host.local",
+                      username="me", port=22, accepting=False)
+        text = invite_text(sample)
+        assert "192.168.1.50" in text and "host.local" in text and "me" in text
+        print(f"incoming connections: ok  accepting={details['accepting']} "
+              f"address={details['addresses'][:1] or details['hostname']}")
+    except Exception as exc:                           # noqa: BLE001
+        failures.append(f"incoming connections: {type(exc).__name__}: {exc}")
+
     try:
         from PyQt6.QtWidgets import QApplication
         from ui_qt.app import QueekSyncApp

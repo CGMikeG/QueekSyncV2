@@ -193,6 +193,26 @@ or scheduled later; re-syncing the same pair reuses the existing profile
 instead of creating duplicates. Passwords are stored in the profile files in
 plaintext, matching the existing SFTP profile behaviour.
 
+**Letting other computers connect to this one**: Peer Sync always dials out over
+SSH, so a computer that wants to sync *with* this one needs no QueekSync running
+here — only an SSH server on this machine (Remote Login on macOS, `sshd` on
+Linux, OpenSSH Server on Windows). The strip at the bottom of the **Connect**
+card says whether this computer is accepting connections and at which address
+and username:
+
+- **Copy details** puts the IP address, hostname, SSH port and username on the
+  clipboard, ready to paste into QueekSync on the other computer.
+- **Allow connections…** switches Remote Login on (macOS asks for the
+  administrator password; it fails over to opening System Settings → General →
+  Sharing when it cannot). On Linux run `sudo systemctl enable --now ssh`; on
+  Windows add the OpenSSH Server optional feature and start its service.
+
+Favourites and the sync list live in `~/.queeksync-favorites.json` and
+`~/.queeksync-sync-list.json` in this computer's home folder, so the other
+computer reads them over SFTP when it connects and can add folders to them. A
+macOS peer answers the slower SFTP folder walk instead of the `find` shortcut,
+because BSD `find` has no `-printf`.
+
 ### 1. Create a Sync Profile
 
 1. Open QueekSync
