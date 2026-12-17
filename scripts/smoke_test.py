@@ -57,8 +57,17 @@ def main() -> int:
     # A Windows peer sends backslashes and drive roots; both must normalise the
     # same way on every host, or a favourite never matches its folder row.
     try:
-        from core.peer import _remote_norm
+        from core.peer import _remote_norm, _sftp_home
         from ui_qt.peer_panel import _leaf, _norm
+
+        class _Sftp:
+            """Just enough of an SFTP client to test home detection."""
+
+            def __init__(self, realpath):
+                self.realpath = realpath
+
+            def normalize(self, _path):
+                return self.realpath
 
         checks = [
             (_norm(r"C:\Users\me\Docs"), "C:/Users/me/Docs"),
@@ -66,8 +75,16 @@ def main() -> int:
             (_leaf(r"C:\Users\me\Docs"), "Docs"),
             (_norm("C:/"), "C:/"),
             (_norm("C:\\"), "C:/"),
-            (_remote_norm("C:\\"), "C:/"),
             (_norm("/Users/me/Docs/"), "/Users/me/Docs"),
+            # remote paths are kept in the form SFTP listings use
+            (_remote_norm("C:\\"), "/C:/"),
+            (_remote_norm("D:/Projects/Web"), "/D:/Projects/Web"),
+            (_remote_norm("/D:/Projects/"), "/D:/Projects"),
+            # Windows OpenSSH home: realpath(".") -> /C:/Users/me (no shell probe)
+            (_sftp_home(_Sftp("/C:/Users/me")), "/C:/Users/me"),
+            (_sftp_home(_Sftp("C:/Users/me")), "/C:/Users/me"),
+            (_sftp_home(_Sftp("C:/")), "/C:/"),
+            (_sftp_home(_Sftp("/home/me/")), "/home/me"),
         ]
         wrong = [f"{got!r} != {want!r}" for got, want in checks if got != want]
         if wrong:

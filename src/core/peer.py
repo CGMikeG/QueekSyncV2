@@ -354,7 +354,7 @@ def read_remote_sync_list(peer: "PeerConnection") -> List[str]:
         with peer.sftp_lock, peer.sftp.open(remote_path, "r") as fh:
             data = json.load(fh)
         folders = data.get("folders", []) if isinstance(data, dict) else []
-        return [f for f in folders if isinstance(f, str)]
+        return [_remote_norm(f) for f in folders if isinstance(f, str)]
     except Exception:
         return []
 
@@ -498,9 +498,35 @@ def read_remote_favorites(peer: "PeerConnection") -> List[str]:
         with peer.sftp_lock, peer.sftp.open(remote_path, "r") as fh:
             data = json.load(fh)
         favs = data.get("favorites", []) if isinstance(data, dict) else []
-        return [f for f in favs if isinstance(f, str)]
+        # Canonicalise on read too: the other computer may have written the list
+        # itself (Windows drive paths without the leading slash, or backslashes),
+        # while the folder rows here are keyed on the SFTP form.
+        return [_remote_norm(f) for f in favs if isinstance(f, str)]
     except Exception:
         return []
+
+
+def _sftp_home(sftp) -> str:
+    """Login folder of the SFTP session, in the form the server accepts.
+
+    SFTP's own realpath of "." is used instead of a shell command: Windows
+    OpenSSH hands SFTP sessions paths like ``/C:/Users/me`` and cannot run the
+    POSIX ``printf "$HOME"`` probe at all. Without this the home folder fell
+    back to ``/home/<user>`` (a path that does not exist on Windows), so saving
+    a favourite there failed with ``[Errno 2] No such file``.
+    """
+    try:
+        real = (sftp.normalize(".") or "").strip()
+    except Exception:
+        return ""
+    if not real or real == ".":
+        return ""
+    real = real.replace("\\", "/")
+    if len(real) >= 2 and real[1] == ":" and not real.startswith("/"):
+        real = "/" + real                 # C:/Users/me -> /C:/Users/me (Win32-OpenSSH form)
+    if not real.endswith(":/"):
+        real = real.rstrip("/") or "/"
+    return real
 
 
 def _remote_norm(path: str) -> str:
@@ -512,10 +538,14 @@ def _remote_norm(path: str) -> str:
     "the current folder on drive C" and would point somewhere else entirely.
     """
     posix = path.replace("\\", "/")
+    if len(posix) >= 2 and posix[1] == ":" and not posix.startswith("/"):
+        # "D:/Projects" -> "/D:/Projects": the form SFTP listings use, so a path
+        # written by the other computer still matches the folder rows here.
+        posix = "/" + posix
     trimmed = posix.rstrip("/")
     if not trimmed:
         return "/"
-    if len(trimmed) == 2 and trimmed[1] == ":":      # "C:/" -> keep the root slash
+    if trimmed.endswith(":"):               # "/D:" is the root of drive D
         return trimmed + "/"
     return trimmed
 
@@ -652,12 +682,16 @@ class PeerConnection:
         except Exception:
             pass
 
-        home = ""
-        try:
-            _stdin, stdout, _stderr = client.exec_command("printf '%s' \"$HOME\"", timeout=10)
-            home = stdout.read().decode("utf-8", "replace").strip()
-        except Exception:
-            home = ""
+        home = _sftp_home(self._sftp)
+        if not home:
+            # Shell probe for servers where realpath(".") is not useful. Windows
+            # OpenSSH runs this in cmd.exe, where `printf "$HOME"` produces
+            # nothing — that is why the SFTP realpath is tried first.
+            try:
+                _stdin, stdout, _stderr = client.exec_command("printf '%s' \"$HOME\"", timeout=10)
+                home = stdout.read().decode("utf-8", "replace").strip()
+            except Exception:
+                home = ""
         if not home:
             home = f"/home/{self.username}" if self.username else "/"
         self.home_dir = home
